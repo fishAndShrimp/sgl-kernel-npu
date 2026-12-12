@@ -1,3 +1,4 @@
+from ..utils.generation import Generation, get_hardware
 from ..utils.registry import get_impl_by_name, register_impl, register_operator
 
 OP = "attention.qsa_sort_count_groups"
@@ -16,7 +17,7 @@ def _triton_impl(indices):
         )
 
         _triton_fn = qsa_sort_count_groups
-    return _triton_fn(indices)
+    return _triton_fn(indices, arch35=get_hardware().generation == Generation.ARCH35)
 
 
 @register_impl(OP, "torch_native")

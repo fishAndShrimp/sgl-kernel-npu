@@ -22,7 +22,7 @@ def _qsa_sort_count_groups(selected, output, counts, rows, block_rows: tl.conste
     tl.store(counts + row, tl.sum(valid.to(tl.int32), axis=1), row < rows)
 
 
-def qsa_sort_count_groups(indices):
+def qsa_sort_count_groups(indices, *, arch35=False):
     if (
         indices.ndim != 2
         or indices.shape[1] != 512
@@ -35,8 +35,10 @@ def qsa_sort_count_groups(indices):
     counts = indices.new_empty((rows,))
     if not rows:
         return packed.unsqueeze(0), counts.unsqueeze(0)
-    # A group of eight counts occupies one 32-byte aligned vector store.
-    _qsa_sort_count_groups[(triton.cdiv(rows, 8),)](
-        indices, packed, counts, rows, 8, multibuffer=False, unit_flag=False
+    # One sort per program cuts latency for the measured 1-16 row queries.
+    # Group longer batches to amortize launches and align count stores.
+    block = 1 if arch35 and rows <= 16 else 8
+    _qsa_sort_count_groups[(triton.cdiv(rows, block),)](
+        indices, packed, counts, rows, block, multibuffer=False, unit_flag=False
     )
     return packed.unsqueeze(0), counts.unsqueeze(0)

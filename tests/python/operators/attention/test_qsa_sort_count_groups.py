@@ -5,7 +5,7 @@ torch = pytest.importorskip("torch")
 from tests.python.utils.accuracy import check_accuracy
 from tests.python.utils.performance import check_performance
 
-perf_shape = [(128, 512)]
+perf_shape = [(128, 512), (8, 512)]
 
 
 def generate_data(shape):
@@ -23,7 +23,12 @@ def generate_data(shape):
         pytest.param((32, 512), id="qwen3-8-flash-next-draft-b32-k512"),
         pytest.param((64, 512), id="qwen3-8-flash-next-attn-dp2-local-b16-verify-w4"),
         pytest.param((5090, 512), id="qwen3-8-flash-next-long-prefix-prefill-t5090"),
-        pytest.param((9, 512), id="edge-partial-eight-row-tile"),
+        pytest.param((1, 512), id="one-draft-row"),
+        pytest.param((4, 512), id="short-verify-chain"),
+        pytest.param((8, 512), id="wide-verify-chain"),
+        pytest.param((9, 512), id="edge-odd-short-count"),
+        pytest.param((16, 512), id="edge-last-single-row-program"),
+        pytest.param((17, 512), id="edge-partial-eight-row-tile"),
         pytest.param((0, 512), id="edge-no-query-rows"),
     ],
 )
