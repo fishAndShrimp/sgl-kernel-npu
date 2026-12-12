@@ -70,10 +70,24 @@ def _mix_project(x, down, up32, out):
     )
 
 
+@triton.jit
+def _scaled_silu(X, Y):
+    # One low-rank row per program. HC has four input streams.
+    col = tl.arange(0, 512)
+    offset = tl.program_id(0) * 320 + col
+    x = tl.load(X + offset, col < 320, other=0)
+    scaled = x * 0.25
+    tl.store(Y + offset, scaled * tl.sigmoid(scaled), col < 320)
+
+
 def mix(x, down, up, hc, hs):
     hidden = torch.mm(x, down.T, out_dtype=torch.float32)
-    scaled = hidden * 0.25
-    activated = fused_sigmoid_mul(scaled, scaled)
+    if x.shape[0] <= 16:
+        activated = torch.empty_like(hidden)
+        _scaled_silu[(x.shape[0],)](hidden, activated, enable_fp_fusion=False)
+    else:
+        scaled = hidden * 0.25
+        activated = fused_sigmoid_mul(scaled, scaled)
     gates = F.linear(activated, up.float())
     y = x.new_empty((x.shape[0], 2560))
     _mix[_grid(x, x.shape[0] * 10)](

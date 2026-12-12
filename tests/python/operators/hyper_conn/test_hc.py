@@ -63,6 +63,8 @@ def generate_data(op, rows, row_offset=0):
     "rows,row_offset",
     [
         pytest.param(1, 0, id="qwen3-8-flash-next-decode-b1-h10240"),
+        pytest.param(16, 0, id="short-row-limit"),
+        pytest.param(17, 0, id="short-row-fallback"),
         pytest.param(8, 0, id="qwen3-8-flash-next-decode-b8-h10240"),
         pytest.param(4, 0, id="qwen3-8-flash-next-verify-b1-w4-t4-h10240"),
         pytest.param(32, 0, id="qwen3-8-flash-next-verify-b8-w4-t32-h10240"),
