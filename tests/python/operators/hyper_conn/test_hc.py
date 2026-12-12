@@ -103,6 +103,42 @@ def test_hc_graph_input_and_weight_updates(op, rows):
     _check_graph_updates(OPERATORS[op], args, updates, standard=STANDARD)
 
 
+@pytest.mark.parametrize("rows", [1, 4, 8, 32, 512])
+def test_hc_mix_fp32_projection(rows):
+    args = list(generate_data("mix", rows))
+    expected = hc_mix(*args)
+    args[2] = args[2].float()
+    saved = [x.clone() for x in _tensors(args)]
+    executor = check_accuracy(hc_mix, args=tuple(args), standard=STANDARD)
+    torch.testing.assert_close(executor(), expected, rtol=0, atol=0)
+    _assert_unchanged(args, saved)
+    check_performance(executor, enable_perf=rows in perf_shape)
+
+
+@pytest.mark.parametrize("rows", [1, 4, 8])
+def test_hc_mix_fp32_projection_replay(rows):
+    args = list(generate_data("mix", rows))
+    args[2] = args[2].float()
+    _check_graph_updates(
+        hc_mix,
+        tuple(args),
+        [lambda: args[2].mul_(-0.5).add_(0.03125)],
+        standard=STANDARD,
+    )
+
+
+@pytest.mark.extra_checks
+@pytest.mark.parametrize("bad", ["dtype", "layout"])
+def test_hc_mix_rejects_invalid_up_weight(bad):
+    args = list(generate_data("mix", 1))
+    if bad == "dtype":
+        args[2] = args[2].half()
+    else:
+        args[2] = args[2].float().T.contiguous().T
+    with pytest.raises(ValueError):
+        hc_mix(*args)
+
+
 @pytest.mark.extra_checks
 @pytest.mark.parametrize("op", ["mix", "combine"])
 @pytest.mark.parametrize("bad", ["dtype", "shape", "layout", "hc"])

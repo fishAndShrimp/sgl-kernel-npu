@@ -20,7 +20,7 @@ def hc_mix(x, down, up, hc, hs, *, impl="auto"):
 
 ## Description
 
-HC sigmoid-gated mixing. Contiguous BF16 x[R,10240], down[320,10240], up[10240,320], hc=4, hs=2560. Returns BF16[R,2560]. auto selects the Triton/native hybrid.
+Mix four streams with sigmoid gates. Inputs x and down use BF16. The up projection accepts BF16 or FP32 weights. The output is BF16 with shape [R,2560].
 
 All tensors are on the same NPU. Inputs are not modified; zero rows return empty output.
 
@@ -32,7 +32,7 @@ Let `h = SiLU(x @ down.T / 4)` and `g = sigmoid(h @ up.T)`. Reshape x and g to `
 | --- | --- | --- | --- | --- |
 | `x` | Tensor | [R,10240], BF16 | required | Contiguous NPU input. |
 | `down` | Tensor | [320,10240], BF16 | required | Contiguous on x.device. |
-| `up` | Tensor | [10240,320], BF16 | required | Contiguous on x.device. |
+| `up` | Tensor | [10240,320], BF16 or FP32 | required | Contiguous on x.device. |
 | `hc / hs` | int | — | required | 4 / 2560. |
 | `impl` | str | — | "auto" | Keyword-only: auto, triton, torch_native. |
 
@@ -42,7 +42,7 @@ Let `h = SiLU(x @ down.T / 4)` and `g = sigmoid(h @ up.T)`. Reshape x and g to `
 
 ## triton
 
-The down projection multiplies BF16 `x` and `down.T` and returns FP32. The up projection multiplies the FP32 SiLU result by `up.T` cast to FP32. The mixed output is stored in BF16.
+The down projection multiplies BF16 `x` and `down.T` and returns FP32. The up projection uses FP32 for both operands. Providing the up weight in FP32 avoids a cast on each call and doubles the storage for that weight. The mixed output is stored in BF16.
 
 Default implementation. Checks input metadata before launch. Supports graph capture and replay after in-place input updates.
 

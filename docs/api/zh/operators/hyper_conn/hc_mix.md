@@ -20,7 +20,7 @@ def hc_mix(x, down, up, hc, hs, *, impl="auto"):
 
 ## 说明
 
-HC 门控混合：连续 BF16 x[R,10240]、down[320,10240]、up[10240,320]，hc=4、hs=2560。对四个分支做 sigmoid 门控平均，输出 BF16[R,2560]。
+通过 sigmoid 门控混合四路输入。输入 x 和下投影权重使用 BF16，上投影权重支持 BF16 或 FP32。输出为 BF16，形状为 [R,2560]。
 
 所有张量位于同一 NPU，输入不修改；零行返回空输出。
 
@@ -32,7 +32,7 @@ HC 门控混合：连续 BF16 x[R,10240]、down[320,10240]、up[10240,320]，hc=
 | --- | --- | --- | --- | --- |
 | `x` | Tensor | [R,10240], BF16 | required | 连续 NPU 输入。 |
 | `down` | Tensor | [320,10240], BF16 | required | x 同设备连续权重。 |
-| `up` | Tensor | [10240,320], BF16 | required | x 同设备连续权重。 |
+| `up` | Tensor | [10240,320], BF16 或 FP32 | required | x 同设备连续权重。 |
 | `hc / hs` | int | — | required | 4 / 2560。 |
 | `impl` | str | — | "auto" | 仅关键字参数：auto、triton、torch_native。 |
 
@@ -42,7 +42,7 @@ HC 门控混合：连续 BF16 x[R,10240]、down[320,10240]、up[10240,320]，hc=
 
 ## triton
 
-下投影将 BF16 的 `x` 和 `down.T` 相乘，得到 FP32 结果。上投影把 `up.T` 转成 FP32，再与 FP32 的 SiLU 结果相乘。四路混合后的输出写为 BF16。
+下投影将 BF16 的 `x` 和 `down.T` 相乘，得到 FP32 结果。上投影的两个输入均以 FP32 计算。直接传入 FP32 权重可省去每次调用时的转换，该权重的存储占用增加一倍。四路混合后的输出写为 BF16。
 
 默认实现。启动前检查输入元数据，支持 graph capture，以及原地更新输入后的 replay。
 
