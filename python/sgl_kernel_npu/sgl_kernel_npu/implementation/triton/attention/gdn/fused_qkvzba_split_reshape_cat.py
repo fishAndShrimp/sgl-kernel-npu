@@ -411,6 +411,39 @@ def fused_qkvzba_split_reshape_cat_contiguous_kernel(
         row_offset += ROWS_PER_ITER
 
 
+@triton.jit
+def _split_short_rows(
+    QKV,
+    Z,
+    B,
+    A,
+    QKVZ,
+    BA,
+    MAIN: tl.constexpr,
+    V: tl.constexpr,
+    NUM_V: tl.constexpr,
+    MAIN_TILE: tl.constexpr,
+    V_TILE: tl.constexpr,
+    GATE_TILE: tl.constexpr,
+):
+    row = tl.program_id(0)
+    # Q, K and V are already adjacent. Copy them as one row.
+    source = QKVZ + row * (MAIN + V)
+    col = tl.arange(0, MAIN_TILE)
+    main = tl.load(source + col, col < MAIN, other=0)
+    tl.store(QKV + row * MAIN + col, main, col < MAIN)
+    tail = tl.arange(0, V_TILE)
+    z = tl.load(source + MAIN + tail, tail < V, other=0)
+    tl.store(Z + row * V + tail, z, tail < V)
+    head = tl.arange(0, GATE_TILE)
+    valid = head < NUM_V
+    gates = BA + row * 2 * NUM_V
+    b = tl.load(gates + head, valid, other=0)
+    a = tl.load(gates + NUM_V + head, valid, other=0)
+    tl.store(B + row * NUM_V + head, b, valid)
+    tl.store(A + row * NUM_V + head, a, valid)
+
+
 def fused_qkvzba_split_reshape_cat_contiguous(
     mixed_qkvz,
     mixed_ba,
@@ -459,6 +492,28 @@ def fused_qkvzba_split_reshape_cat_contiguous(
         device=mixed_ba.device,
     )
     a = torch.empty_like(b)
+
+    if (
+        0 < total_rows <= 16
+        and num_heads_qk == 2
+        and num_heads_v == 6
+        and qkv_row_stride <= 2048
+    ):
+        _split_short_rows[(total_rows,)](
+            mixed_qkv,
+            z,
+            b,
+            a,
+            mixed_qkvz,
+            mixed_ba,
+            qkv_row_stride,
+            total_v,
+            num_heads_v,
+            triton.next_power_of_2(qkv_row_stride),
+            triton.next_power_of_2(total_v),
+            triton.next_power_of_2(num_heads_v),
+        )
+        return mixed_qkv, z, b, a
 
     num_vectorcore = get_device_properties()[1]
     grid_size = min(num_vectorcore, total_rows)

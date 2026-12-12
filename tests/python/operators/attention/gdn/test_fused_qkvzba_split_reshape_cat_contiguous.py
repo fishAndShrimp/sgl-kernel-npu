@@ -12,7 +12,7 @@ EXACT = {
     str(dtype): AccuracyStandard(atol=0.0, rtol=0.0)
     for dtype in (torch.float32, torch.float16, torch.bfloat16)
 }
-perf_shape = [(1, 2, 4), (8192, 2, 4)]
+perf_shape = [(1, 2, 4), (8, 2, 6), (8192, 2, 4)]
 
 
 def generate_test_data(shape, dtype, ba_dtype=None):
@@ -36,6 +36,11 @@ def generate_test_data(shape, dtype, ba_dtype=None):
         pytest.param((8192, 4, 8), torch.float16, None, id="prefill-tp4-b8192-4x8"),
         pytest.param((4, 4, 4), torch.bfloat16, None, id="ratio1-4x4"),
         pytest.param((4, 2, 8), torch.bfloat16, None, id="ratio4-2x8"),
+        # Verify can pad one four-token request to eight rows for TP alignment.
+        pytest.param((1, 2, 6), torch.bfloat16, None, id="short-single-2x6"),
+        pytest.param((4, 2, 6), torch.float16, None, id="verify-4-2x6"),
+        pytest.param((8, 2, 6), torch.bfloat16, None, id="verify-8-2x6"),
+        pytest.param((16, 2, 6), torch.bfloat16, torch.float32, id="boundary-16-2x6"),
         # Empty batch is defined for this layout and returns empty outputs.
         pytest.param((0, 2, 4), torch.bfloat16, None, id="edge-empty"),
         # b/a follow mixed_ba while mixed_qkv/z follow mixed_qkvz.
@@ -97,3 +102,33 @@ def test_rejects_invalid_inputs(case, match):
         ba = torch.randn((rows, 2 * v - 2), dtype=torch.bfloat16)
     with pytest.raises(AssertionError, match=match):
         fused_qkvzba_split_reshape_cat_contiguous(qkvz, ba, qk, v, HEAD, HEAD)
+
+
+@pytest.mark.extra_checks
+def test_short_contiguous_replay():
+    from sgl_kernel_npu.operators.attention.gdn import (
+        fused_qkvzba_split_reshape_cat_contiguous as split,
+    )
+
+    # Nonzero storage offsets and six live lanes in the eight-lane gate tile.
+    qkvz, ba = generate_test_data((9, 2, 6), torch.bfloat16)
+    qkvz, ba = qkvz.npu()[1:], ba.npu()[1:]
+    args = qkvz, ba, 2, 6, HEAD, HEAD
+    for _ in range(3):
+        split(*args)
+    torch.npu.synchronize()
+    graph = torch.npu.NPUGraph()
+    with torch.npu.graph(graph):
+        outputs = split(*args)
+    for _ in range(2):
+        qkvz.mul_(-0.5)
+        ba.add_(0.25)
+        saved = qkvz.clone(), ba.clone()
+        graph.replay()
+        torch.npu.synchronize()
+        reference = split(*args, impl="torch_native")
+        for actual, expected in zip(outputs, reference, strict=True):
+            assert actual.is_contiguous()
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        for after, before in zip((qkvz, ba), saved, strict=True):
+            torch.testing.assert_close(after, before, rtol=0, atol=0)
