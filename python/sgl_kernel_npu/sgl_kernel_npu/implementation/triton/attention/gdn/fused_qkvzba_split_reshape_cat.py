@@ -425,6 +425,8 @@ def _split_short_rows(
     MAIN_TILE: tl.constexpr,
     V_TILE: tl.constexpr,
     GATE_TILE: tl.constexpr,
+    A_LOG=None,
+    DT=None,
 ):
     row = tl.program_id(0)
     # Q, K and V are already adjacent. Copy them as one row.
@@ -441,7 +443,27 @@ def _split_short_rows(
     b = tl.load(gates + head, valid, other=0)
     a = tl.load(gates + NUM_V + head, valid, other=0)
     tl.store(B + row * NUM_V + head, b, valid)
-    tl.store(A + row * NUM_V + head, a, valid)
+    if A_LOG is not None:
+        bias = tl.load(DT + head, valid, other=0)
+        coeff = tl.load(A_LOG + head, valid, other=0)
+        x = a.to(tl.float32) + bias.to(tl.float32)
+        softplus = tl.where(x <= 20.0, tl.log(1 + tl.exp(x)), x)
+        g = -tl.exp(coeff.to(tl.float32)) * softplus
+        tl.store(A + row * NUM_V + head, g, valid)
+    else:
+        tl.store(A + row * NUM_V + head, a, valid)
+
+
+def fused_qkvzba_split_gate(qkvz, ba, A_log, dt_bias):
+    rows = qkvz.size(0)
+    qkv = qkvz.new_empty(rows, 1280)
+    z = qkvz.new_empty(rows, 6, 128)
+    b = ba.new_empty(rows, 6)
+    g = ba.new_empty((rows, 6), dtype=torch.float32)
+    _split_short_rows[(rows,)](
+        qkv, z, b, g, qkvz, ba, 1280, 768, 6, 2048, 1024, 8, A_log, dt_bias
+    )
+    return qkv, z, b, g
 
 
 def fused_qkvzba_split_reshape_cat_contiguous(

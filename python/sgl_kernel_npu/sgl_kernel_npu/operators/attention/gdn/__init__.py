@@ -7,6 +7,7 @@ from .chunk_scaled_dot_kkt import chunk_scaled_dot_kkt
 from .fused_gdn_decode import fused_gdn_decode
 from .fused_gdn_gating import fused_gdn_gating
 from .fused_gdn_gating_without_sigmoid import fused_gdn_gating_without_sigmoid
+from .fused_qkvzba_split_gate import fused_qkvzba_split_gate
 from .fused_qkvzba_split_reshape_cat import fused_qkvzba_split_reshape_cat
 from .fused_qkvzba_split_reshape_cat_contiguous import (
     fused_qkvzba_split_reshape_cat_contiguous,
@@ -25,6 +26,7 @@ __all__ = [
     "fused_gdn_decode",
     "fused_gdn_gating",
     "fused_gdn_gating_without_sigmoid",
+    "fused_qkvzba_split_gate",
     "fused_qkvzba_split_reshape_cat",
     "fused_qkvzba_split_reshape_cat_contiguous",
     "recompute_w_u_fwd",
