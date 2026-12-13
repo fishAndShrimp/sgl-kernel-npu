@@ -40,3 +40,14 @@ def combine(block, residual, normed, weight, hc, hs):
     return _ref_hc("combine", (block, residual, normed, weight, hc, hs)).to(
         block.device
     )
+
+
+def apply_inject(block, residual, logits):
+    x = residual.detach().cpu().double().reshape(-1, 4, 2560)
+    gates = 2 * torch.sigmoid(logits.detach().cpu().double() / 4)
+    update = block.detach().cpu().double()[:, None, :] * gates[:, :, None]
+    return (
+        (x + update)
+        .reshape_as(residual)
+        .to(device=residual.device, dtype=residual.dtype)
+    )

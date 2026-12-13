@@ -112,13 +112,18 @@ def _combine_project(block, residual, normed, weight, out):
     )
 
 
+def apply_inject(block, residual, logits):
+    y = torch.empty_like(residual)
+    if residual.shape[0]:
+        _combine[_grid(residual, residual.shape[0] * 5)](
+            block, residual, logits, y, residual.shape[0], 512, enable_fp_fusion=False
+        )
+    return y
+
+
 def combine(block, residual, normed, weight, hc, hs):
     gates = torch.mm(normed, weight.T, out_dtype=torch.float32)
-    y = torch.empty_like(residual)
-    _combine[_grid(residual, residual.shape[0] * 5)](
-        block, residual, gates, y, residual.shape[0], 512, enable_fp_fusion=False
-    )
-    return y
+    return apply_inject(block, residual, gates)
 
 
 def combine_chunked(block, residual, normed, weight, hc, hs):

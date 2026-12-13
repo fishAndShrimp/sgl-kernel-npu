@@ -69,3 +69,21 @@ def combine(block, residual, normed, weight, hc, hs):
         core.combine if residual.shape[0] <= core.DIRECT_ROWS else core.combine_chunked
     )
     return implementation(block, residual, normed, weight, hc, hs)
+
+
+def apply_inject(block, residual, logits):
+    _tensors((block, residual))
+    if (
+        residual.ndim != 2
+        or residual.shape[1] != 10240
+        or block.shape != (residual.shape[0], 2560)
+        or not isinstance(logits, torch.Tensor)
+        or logits.shape != (residual.shape[0], 4)
+        or logits.dtype != torch.float32
+        or logits.device != residual.device
+        or not logits.is_contiguous()
+    ):
+        raise ValueError(
+            "Expected block[R,2560], residual[R,10240] and contiguous FP32 logits[R,4] on one NPU"
+        )
+    return core.apply_inject(block, residual, logits)

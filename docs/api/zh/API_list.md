@@ -227,6 +227,7 @@
 | [qsa_sort_count_groups](operators/attention/qsa_sort_count_groups.md) | `triton`, `torch_native` |
 | [grouped_gemma_rmsnorm](operators/norm/grouped_gemma_rmsnorm.md) | `triton`, `torch_native` |
 | [hc_mix](operators/hyper_conn/hc_mix.md) 上投影权重支持 BF16 和 FP32。 | `triton`, `torch_native` |
+| [hc_apply_inject](operators/hyper_conn/hc_apply_inject.md) | `triton`, `torch_native` |
 | [hc_combine](operators/hyper_conn/hc_combine.md) | `triton`, `torch_native` |
 | [situ](operators/activation/situ.md) | `triton`, `torch_native` |
 | [swiglu_quant](operators/activation/swiglu_quant.md) | `triton`, `torch_native` |

@@ -1,4 +1,5 @@
 from .attn_residual_mix import attn_res_mix_fused
+from .hc_apply_inject import hc_apply_inject
 from .hc_combine import hc_combine
 from .hc_mix import hc_mix
 from .hc_post import hc_post
@@ -17,5 +18,6 @@ __all__ = [
     "mhc_post",
     "mhc_pre_sinkhorn",
     "hc_mix",
+    "hc_apply_inject",
     "hc_combine",
 ]
